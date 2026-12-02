@@ -1,12 +1,13 @@
 import { cache } from "react";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
-import type { ApprovalStatus, ProjectCategory, ProjectStatus } from "@/generated/prisma/enums";
-import { APPROVAL, CATEGORY, PROJECT_STATUS } from "@/lib/labels";
+import type { ApprovalStatus, ProjectStatus } from "@/generated/prisma/enums";
+import { APPROVAL, CATEGORY_SELECT, PROJECT_STATUS } from "@/lib/labels";
 
 export type DirectoryFilters = {
   q?: string;
-  category?: ProjectCategory;
+  /** Category slug */
+  category?: string;
   status?: ProjectStatus | "ALL";
   tag?: string;
   review?: ApprovalStatus;
@@ -20,7 +21,7 @@ export function parseDirectoryFilters(sp: Record<string, string | string[] | und
   const review = one("review");
   return {
     q: one("q")?.trim() || undefined,
-    category: category && category in CATEGORY ? (category as ProjectCategory) : undefined,
+    category: category && /^[a-z0-9-]{1,80}$/.test(category) ? category : undefined,
     status: status === "ALL" ? "ALL" : status && status in PROJECT_STATUS ? (status as ProjectStatus) : undefined,
     tag: one("tag") || undefined,
     review: review && review in APPROVAL ? (review as ApprovalStatus) : undefined,
@@ -46,7 +47,7 @@ export async function listProjects(f: DirectoryFilters) {
       });
     }
   }
-  if (f.category) and.push({ category: f.category });
+  if (f.category) and.push({ category: { slug: f.category } });
   if (f.status && f.status !== "ALL") and.push({ status: f.status });
   else if (!f.status && !f.q) and.push({ status: { not: "ARCHIVED" } });
   if (f.tag) and.push({ tags: { some: { name: f.tag } } });
@@ -55,6 +56,7 @@ export async function listProjects(f: DirectoryFilters) {
     where,
     orderBy: f.sort === "title" ? { title: "asc" } : { updatedAt: "desc" },
     include: {
+      category: { select: CATEGORY_SELECT },
       tags: { orderBy: { name: "asc" } },
       leads: { include: { user: { select: { id: true, name: true } } } },
       versions: {
@@ -79,6 +81,7 @@ export const getProject = cache(async (idOrSlug: string) => {
     where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
     include: {
       owner: { select: { id: true, name: true, jobTitle: true } },
+      category: { select: CATEGORY_SELECT },
       tags: { orderBy: { name: "asc" } },
       leads: { include: { user: { select: { id: true, name: true, jobTitle: true } } } },
       versions: {
@@ -99,6 +102,7 @@ export const getVersionWorkspace = cache(async (versionId: string) => {
     include: {
       project: {
         include: {
+          category: { select: CATEGORY_SELECT },
           tags: { orderBy: { name: "asc" } },
           leads: { include: { user: { select: { id: true, name: true, jobTitle: true } } } },
           versions: { orderBy: { createdAt: "desc" }, select: { id: true, versionNumber: true, title: true, approvalStatus: true } },
@@ -124,6 +128,7 @@ export const getVersionWorkspace = cache(async (versionId: string) => {
         include: {
           assignee: { select: { id: true, name: true } },
           milestone: { select: { id: true, title: true } },
+          collaborators: { orderBy: { addedAt: "asc" }, include: { user: { select: { id: true, name: true } } } },
         },
       },
     },

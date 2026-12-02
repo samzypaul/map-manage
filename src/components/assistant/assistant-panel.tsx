@@ -30,7 +30,7 @@ function ResultCard({ r, onNavigate }: { r: AssistantResult; onNavigate: () => v
           <TaskStatusBadge status={r.status} />
         </div>
         <p className="mt-1 text-xs text-muted-foreground">
-          {r.projectTitle} · {r.versionNumber}
+          {r.projectTitle ? `${r.projectTitle} · ${r.versionNumber}` : "General task"}
         </p>
         <p className={cn("mt-1 flex items-center gap-1 text-xs", overdue ? "font-medium text-red-700" : "text-muted-foreground")}>
           <CalendarClock className="size-3.5" /> Due {formatDate(r.dueDate)}

@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { requireViewer } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { listProjects, parseDirectoryFilters } from "@/lib/queries";
-import { CATEGORY } from "@/lib/labels";
+import { listCategories } from "@/lib/categories";
 import { ProjectFilters } from "@/components/projects/project-filters";
 import { ProjectCard, ProjectTable } from "@/components/projects/project-card";
 import { Button } from "@/components/ui/button";
@@ -17,12 +17,13 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
   const viewer = await requireViewer();
   const sp = await searchParams;
   const filters = parseDirectoryFilters(sp);
-  const [rows, tags] = await Promise.all([
+  const [rows, tags, categories] = await Promise.all([
     listProjects(filters),
     db.tag.findMany({ orderBy: { name: "asc" }, select: { name: true } }),
+    listCategories(),
   ]);
   const view = sp.view === "list" ? "list" : "grid";
-  const heading = filters.category ? CATEGORY[filters.category].plural : "All projects";
+  const heading = (filters.category && categories.find((c) => c.slug === filters.category)?.plural) || "All projects";
 
   return (
     <div className="space-y-6">
@@ -49,7 +50,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
         ) : null}
       </div>
 
-      <ProjectFilters tags={tags.map((t) => t.name)} />
+      <ProjectFilters tags={tags.map((t) => t.name)} categories={categories.map((c) => ({ slug: c.slug, plural: c.plural }))} />
 
       {rows.length === 0 ? (
         <EmptyState icon={<FolderSearch />} title="No projects match these filters">

@@ -1,19 +1,18 @@
 import Link from "next/link";
 import { ArrowUpRight, Clock } from "lucide-react";
 import type { DirectoryRow } from "@/lib/queries";
-import { ApprovalBadge, CategoryBadge, ProjectStatusBadge, CATEGORY_ICON } from "@/components/status-badges";
+import { ApprovalBadge, CategoryBadge, CategoryIcon, ProjectStatusBadge } from "@/components/status-badges";
 import { Avatar, Badge, Card } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import { safeUrl, timeAgo } from "@/lib/utils";
 
 export function ProjectCard({ p }: { p: DirectoryRow }) {
-  const Icon = CATEGORY_ICON[p.category];
   const tool = safeUrl(p.latest?.externalUrl);
   return (
     <Card className="group relative flex flex-col transition-shadow hover:shadow-md">
       <div className="flex items-start gap-3 px-5 pt-5">
         <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-map-stone-light text-map-charcoal">
-          <Icon className="size-5" />
+          <CategoryIcon icon={p.category.icon} className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="text-[15px] leading-snug font-semibold text-map-charcoal-deep">

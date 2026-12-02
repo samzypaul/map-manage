@@ -8,16 +8,17 @@ import {
   Home,
   ListTodo,
   PlusCircle,
+  Tags,
   Users,
 } from "lucide-react";
-import type { ProjectCategory, Role } from "@/generated/prisma/enums";
-import { CATEGORY } from "@/lib/labels";
-import { CATEGORY_ICON } from "@/components/status-badges";
+import type { Role } from "@/generated/prisma/enums";
+import { categoryIcon } from "@/components/status-badges";
 import { cn } from "@/lib/utils";
 
 export type NavData = {
   role: Role;
-  categoryCounts: Partial<Record<ProjectCategory, number>>;
+  categories: { slug: string; plural: string; icon: string; count: number }[];
+  canManageCategories: boolean;
   pendingForMe: number;
   myOpenTasks: number;
 };
@@ -97,28 +98,37 @@ export function SidebarNav({ data, onNavigate }: { data: NavData; onNavigate?: (
       ) : null}
 
       <SectionLabel>Browse by type</SectionLabel>
-      {(Object.keys(CATEGORY) as ProjectCategory[]).map((c) => (
+      {data.categories.map((c) => (
         <NavLink
-          key={c}
-          href={`/projects?category=${c}`}
-          icon={CATEGORY_ICON[c]}
-          active={isProjects && category === c}
-          count={data.categoryCounts[c]}
+          key={c.slug}
+          href={`/projects?category=${c.slug}`}
+          icon={categoryIcon(c.icon)}
+          active={isProjects && category === c.slug}
+          count={c.count || undefined}
           onNavigate={onNavigate}
         >
-          {CATEGORY[c].plural}
+          {c.plural}
         </NavLink>
       ))}
 
-      {data.role === "ADMIN" ? (
+      {data.role === "ADMIN" || data.canManageCategories ? (
         <>
-          <SectionLabel>Admin</SectionLabel>
-          <NavLink href="/projects/new" icon={PlusCircle} active={pathname === "/projects/new"} onNavigate={onNavigate}>
-            New project
-          </NavLink>
-          <NavLink href="/admin/users" icon={Users} active={pathname.startsWith("/admin/users")} onNavigate={onNavigate}>
-            Users &amp; roles
-          </NavLink>
+          <SectionLabel>{data.role === "ADMIN" ? "Admin" : "Manage"}</SectionLabel>
+          {data.role === "ADMIN" ? (
+            <NavLink href="/projects/new" icon={PlusCircle} active={pathname === "/projects/new"} onNavigate={onNavigate}>
+              New project
+            </NavLink>
+          ) : null}
+          {data.canManageCategories ? (
+            <NavLink href="/categories" icon={Tags} active={pathname === "/categories"} onNavigate={onNavigate}>
+              Categories
+            </NavLink>
+          ) : null}
+          {data.role === "ADMIN" ? (
+            <NavLink href="/admin/users" icon={Users} active={pathname.startsWith("/admin/users")} onNavigate={onNavigate}>
+              Users &amp; roles
+            </NavLink>
+          ) : null}
         </>
       ) : null}
     </nav>

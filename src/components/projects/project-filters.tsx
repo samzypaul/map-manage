@@ -3,12 +3,12 @@
 import { useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { LayoutGrid, List, Loader2, Search, X } from "lucide-react";
-import { APPROVAL, CATEGORY, PROJECT_STATUS, enumKeys } from "@/lib/labels";
+import { APPROVAL, PROJECT_STATUS, enumKeys } from "@/lib/labels";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
-export function ProjectFilters({ tags }: { tags: string[] }) {
+export function ProjectFilters({ tags, categories }: { tags: string[]; categories: { slug: string; plural: string }[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -47,9 +47,9 @@ export function ProjectFilters({ tags }: { tags: string[] }) {
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <NativeSelect aria-label="Category" value={sp.get("category") ?? ""} onChange={(e) => set("category", e.target.value || null)} className="sm:w-44">
             <option value="">All types</option>
-            {enumKeys(CATEGORY).map((c) => (
-              <option key={c} value={c}>
-                {CATEGORY[c].plural}
+            {categories.map((c) => (
+              <option key={c.slug} value={c.slug}>
+                {c.plural}
               </option>
             ))}
           </NativeSelect>

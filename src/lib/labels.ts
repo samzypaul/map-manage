@@ -2,7 +2,6 @@ import type {
   ApprovalStatus,
   CommentType,
   MilestoneStatus,
-  ProjectCategory,
   ProjectStatus,
   Role,
   TaskStatus,
@@ -25,12 +24,9 @@ export const PROJECT_STATUS: Record<ProjectStatus, Meta> = {
   ARCHIVED: { label: "Archived", className: "border-stone-300 bg-stone-100 text-stone-600" },
 };
 
-export const CATEGORY: Record<ProjectCategory, { label: string; plural: string }> = {
-  DASHBOARD: { label: "Dashboard", plural: "Dashboards" },
-  GEOSPATIAL_TOOL: { label: "Geospatial tool", plural: "Geospatial tools" },
-  RESEARCH_PAPER: { label: "Research paper", plural: "Research papers" },
-  ABSTRACT: { label: "Abstract", plural: "Abstracts" },
-};
+/** Project categories live in the database (Category table); this is the shape the UI uses. */
+export type CategoryInfo = { id: string; slug: string; label: string; plural: string; icon: string };
+export const CATEGORY_SELECT = { id: true, slug: true, label: true, plural: true, icon: true } as const;
 
 export const TASK_STATUS: Record<TaskStatus, Meta & { bar: string }> = {
   TODO: { label: "To do", className: "border-slate-300 bg-slate-50 text-slate-800", bar: "bg-slate-400" },

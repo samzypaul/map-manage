@@ -5,7 +5,7 @@ import { can, type Viewer } from "@/lib/permissions";
 import { MilestoneStatusBadge, TaskStatusBadge } from "@/components/status-badges";
 import { Avatar, Card, CardContent, CardHeader, CardTitle, EmptyState, Progress } from "@/components/ui/primitives";
 import { cn, formatDate } from "@/lib/utils";
-import { DeleteButton, MilestoneDialog, TaskDialog, TaskStatusSelect } from "./task-dialogs";
+import { DeleteButton, MilestoneDialog, TaskCollaborators, TaskDialog, TaskStatusSelect } from "./task-dialogs";
 import { Timeline } from "./timeline";
 
 type Person = { id: string; name: string };
@@ -20,7 +20,7 @@ function dueLabel(due: Date, done: boolean) {
 }
 
 export function TasksPanel({ v, viewer, people }: { v: VersionWorkspace; viewer: Viewer; people: Person[] }) {
-  const isAdmin = can.manageTasks(viewer);
+  const isAdmin = can.manageTasks(viewer); // admins and members can create tasks and milestones
   const today = startOfDay(new Date());
   const total = v.tasks.length;
   const done = v.tasks.filter((t) => t.status === "DONE").length;
@@ -140,14 +140,15 @@ export function TasksPanel({ v, viewer, people }: { v: VersionWorkspace; viewer:
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] text-sm">
+                <table className="w-full min-w-[860px] text-sm">
                   <thead>
                     <tr className="border-y bg-muted/40 text-left text-xs tracking-wide text-muted-foreground uppercase">
                       <th className="px-5 py-2.5 font-medium">Task</th>
                       <th className="px-3 py-2.5 font-medium">Assignee</th>
+                      <th className="px-3 py-2.5 font-medium">Collaborators</th>
                       <th className="px-3 py-2.5 font-medium">Timeline</th>
                       <th className="px-3 py-2.5 font-medium">Status</th>
-                      {isAdmin ? <th className="px-3 py-2.5" /> : null}
+                      <th className="px-3 py-2.5" />
                     </tr>
                   </thead>
                   <tbody>
@@ -155,7 +156,10 @@ export function TasksPanel({ v, viewer, people }: { v: VersionWorkspace; viewer:
                       .sort((a, b) => Number(a.status === "DONE") - Number(b.status === "DONE") || +a.dueDate - +b.dueDate)
                       .map((t) => {
                         const due = dueLabel(t.dueDate, t.status === "DONE");
-                        const mine = t.assignee?.id === viewer.id;
+                        const collaboratorIds = t.collaborators.map((c) => c.userId);
+                        const onTask = { assigneeId: t.assigneeId, creatorId: t.creatorId, collaboratorIds };
+                        const mine = t.assignee?.id === viewer.id || collaboratorIds.includes(viewer.id);
+                        const canEdit = can.editTask(viewer, onTask);
                         return (
                           <tr key={t.id} className={cn("border-b last:border-0 align-top", mine && "bg-map-gold-soft/25")}>
                             <td className="px-5 py-3">
@@ -180,6 +184,18 @@ export function TasksPanel({ v, viewer, people }: { v: VersionWorkspace; viewer:
                                 <span className="text-muted-foreground">Unassigned</span>
                               )}
                             </td>
+                            <td className="px-3 py-3">
+                              <TaskCollaborators
+                                taskId={t.id}
+                                taskTitle={t.title}
+                                assigneeId={t.assigneeId}
+                                collaborators={t.collaborators.map((c) => c.user)}
+                                people={people}
+                                canEdit={canEdit}
+                                viewerId={viewer.id}
+                                canAddUsers={can.manageUsers(viewer)}
+                              />
+                            </td>
                             <td className="px-3 py-3 text-xs whitespace-nowrap">
                               <p className="text-muted-foreground">
                                 {formatDate(t.startDate, "d MMM")} → {formatDate(t.dueDate, "d MMM")}
@@ -187,15 +203,15 @@ export function TasksPanel({ v, viewer, people }: { v: VersionWorkspace; viewer:
                               <p className={due.tone}>{due.text}</p>
                             </td>
                             <td className="px-3 py-3">
-                              {can.updateTaskStatus(viewer, { assigneeId: t.assignee?.id ?? null }) ? (
+                              {can.updateTaskStatus(viewer, onTask) ? (
                                 <TaskStatusSelect taskId={t.id} status={t.status} />
                               ) : (
                                 <TaskStatusBadge status={t.status} />
                               )}
                             </td>
-                            {isAdmin ? (
-                              <td className="px-3 py-3">
-                                <div className="flex justify-end">
+                            <td className="px-3 py-3">
+                              <div className="flex justify-end">
+                                {canEdit ? (
                                   <TaskDialog
                                     versionId={v.id}
                                     people={people}
@@ -204,17 +220,19 @@ export function TasksPanel({ v, viewer, people }: { v: VersionWorkspace; viewer:
                                       id: t.id,
                                       title: t.title,
                                       description: t.description,
+                                      versionId: t.versionId,
                                       assigneeId: t.assigneeId,
+                                      collaboratorIds,
                                       milestoneId: t.milestoneId,
                                       status: t.status,
                                       startDate: t.startDate,
                                       dueDate: t.dueDate,
                                     }}
                                   />
-                                  <DeleteButton kind="task" id={t.id} label={t.title} />
-                                </div>
-                              </td>
-                            ) : null}
+                                ) : null}
+                                {can.deleteTask(viewer, t) ? <DeleteButton kind="task" id={t.id} label={t.title} /> : null}
+                              </div>
+                            </td>
                           </tr>
                         );
                       })}
@@ -259,7 +277,7 @@ export function TasksPanel({ v, viewer, people }: { v: VersionWorkspace; viewer:
               ))
             )}
             {!isAdmin ? (
-              <p className="border-t pt-3 text-xs text-muted-foreground">You can update the status of tasks assigned to you. Admins create and assign tasks.</p>
+              <p className="border-t pt-3 text-xs text-muted-foreground">You can view tasks here. Admins and researchers or developers create and assign them.</p>
             ) : null}
           </CardContent>
         </Card>

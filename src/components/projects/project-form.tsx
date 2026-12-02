@@ -2,10 +2,10 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { Loader2, Save } from "lucide-react";
+import { FolderGit2, Loader2, Save } from "lucide-react";
 import type { FormState } from "@/actions/form-state";
-import type { ProjectCategory, ProjectStatus } from "@/generated/prisma/enums";
-import { CATEGORY, PROJECT_STATUS, enumKeys } from "@/lib/labels";
+import type { ProjectStatus } from "@/generated/prisma/enums";
+import { PROJECT_STATUS, enumKeys } from "@/lib/labels";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, Field, Input, NativeSelect, Textarea } from "@/components/ui/primitives";
 import { useFormSubmit } from "@/lib/use-form-submit";
@@ -15,7 +15,8 @@ export type ProjectFormDefaults = {
   title: string;
   summary: string;
   description: string;
-  category: ProjectCategory;
+  categoryId: string;
+  githubUrl: string;
   status: ProjectStatus;
   tags: string;
   leads: { userId: string; roleLabel: string }[];
@@ -24,12 +25,16 @@ export type ProjectFormDefaults = {
 export function ProjectForm({
   action,
   people,
+  categories,
+  canManageCategories,
   defaults,
   submitLabel,
   cancelHref,
 }: {
   action: (state: FormState, fd: FormData) => Promise<FormState>;
   people: Person[];
+  categories: { id: string; label: string }[];
+  canManageCategories: boolean;
   defaults?: ProjectFormDefaults;
   submitLabel: string;
   cancelHref: string;
@@ -57,11 +62,16 @@ export function ProjectForm({
           <Field label="One line summary" htmlFor="summary" error={fe.summary} hint="Shown on the project card and to the AI assistant." className="md:col-span-2">
             <Input id="summary" name="summary" defaultValue={defaults?.summary} required aria-invalid={!!fe.summary} />
           </Field>
-          <Field label="Category" htmlFor="category" error={fe.category}>
-            <NativeSelect id="category" name="category" defaultValue={defaults?.category ?? "DASHBOARD"}>
-              {enumKeys(CATEGORY).map((c) => (
-                <option key={c} value={c}>
-                  {CATEGORY[c].label}
+          <Field
+            label="Category"
+            htmlFor="categoryId"
+            error={fe.categoryId}
+            hint={canManageCategories ? "Missing one? Add it under Categories in the menu." : undefined}
+          >
+            <NativeSelect id="categoryId" name="categoryId" defaultValue={defaults?.categoryId ?? categories[0]?.id} required>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
                 </option>
               ))}
             </NativeSelect>
@@ -74,6 +84,27 @@ export function ProjectForm({
                 </option>
               ))}
             </NativeSelect>
+          </Field>
+          <Field
+            label="GitHub repository"
+            htmlFor="githubUrl"
+            error={fe.githubUrl}
+            hint="Optional. Link to the code base, e.g. https://github.com/org/repo"
+            className="md:col-span-2"
+          >
+            <div className="relative">
+              <FolderGit2 className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="githubUrl"
+                name="githubUrl"
+                type="text"
+                inputMode="url"
+                defaultValue={defaults?.githubUrl}
+                placeholder="https://github.com/org/repo"
+                className="pl-9"
+                aria-invalid={!!fe.githubUrl}
+              />
+            </div>
           </Field>
           <Field label="Tags" htmlFor="tags" hint="Comma separated, e.g. incidence, East Africa, P. falciparum" error={fe.tags} className="md:col-span-2">
             <Input id="tags" name="tags" defaultValue={defaults?.tags} />

@@ -1,11 +1,23 @@
+import { createElement } from "react";
 import {
+  BarChart3,
+  BookOpen,
   CheckCircle2,
   CircleDashed,
   Clock,
+  Code2,
+  Database,
   FileText,
+  FlaskConical,
+  Folder,
   Globe2,
+  Image,
   LayoutDashboard,
+  Map,
+  Presentation,
   ScrollText,
+  Video,
+  Wrench,
   XCircle,
   type LucideIcon,
 } from "lucide-react";
@@ -13,21 +25,41 @@ import type {
   ApprovalStatus,
   CommentType,
   MilestoneStatus,
-  ProjectCategory,
   ProjectStatus,
   Role,
   TaskStatus,
 } from "@/generated/prisma/enums";
 import { Badge } from "@/components/ui/primitives";
-import { APPROVAL, CATEGORY, COMMENT_TYPE, MILESTONE_STATUS, PROJECT_STATUS, ROLE, TASK_STATUS } from "@/lib/labels";
+import { APPROVAL, COMMENT_TYPE, MILESTONE_STATUS, PROJECT_STATUS, ROLE, TASK_STATUS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
-export const CATEGORY_ICON: Record<ProjectCategory, LucideIcon> = {
-  DASHBOARD: LayoutDashboard,
-  GEOSPATIAL_TOOL: Globe2,
-  RESEARCH_PAPER: FileText,
-  ABSTRACT: ScrollText,
+/** Icons a category can use. The key is stored in Category.icon. */
+export const CATEGORY_ICONS: Record<string, { icon: LucideIcon; label: string }> = {
+  folder: { icon: Folder, label: "Folder" },
+  dashboard: { icon: LayoutDashboard, label: "Dashboard" },
+  globe: { icon: Globe2, label: "Globe" },
+  map: { icon: Map, label: "Map" },
+  paper: { icon: FileText, label: "Document" },
+  scroll: { icon: ScrollText, label: "Abstract" },
+  book: { icon: BookOpen, label: "Book" },
+  chart: { icon: BarChart3, label: "Chart" },
+  database: { icon: Database, label: "Dataset" },
+  code: { icon: Code2, label: "Code" },
+  flask: { icon: FlaskConical, label: "Lab" },
+  presentation: { icon: Presentation, label: "Presentation" },
+  image: { icon: Image, label: "Image" },
+  video: { icon: Video, label: "Video" },
+  wrench: { icon: Wrench, label: "Tool" },
 };
+
+export function categoryIcon(key: string | null | undefined): LucideIcon {
+  return (key && CATEGORY_ICONS[key]?.icon) || Folder;
+}
+
+/** Renders a category's icon from its stored key. */
+export function CategoryIcon({ icon, className }: { icon: string; className?: string }) {
+  return createElement(categoryIcon(icon), { className, "aria-hidden": true });
+}
 
 const APPROVAL_ICON: Record<ApprovalStatus, LucideIcon> = {
   PENDING_REVIEW: Clock,
@@ -54,12 +86,11 @@ export function ProjectStatusBadge({ status, className }: { status: ProjectStatu
   );
 }
 
-export function CategoryBadge({ category, className }: { category: ProjectCategory; className?: string }) {
-  const Icon = CATEGORY_ICON[category];
+export function CategoryBadge({ category, className }: { category: { label: string; icon: string }; className?: string }) {
   return (
     <Badge variant="muted" className={cn("text-map-charcoal", className)}>
-      <Icon aria-hidden />
-      {CATEGORY[category].label}
+      <CategoryIcon icon={category.icon} />
+      {category.label}
     </Badge>
   );
 }

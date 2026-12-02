@@ -1,23 +1,38 @@
 "use client";
 
 import { useActionState, useEffect, useState, useTransition } from "react";
-import { Flag, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
-import { createMilestone, createTask, deleteMilestone, deleteTask, updateMilestone, updateTask, updateTaskStatus } from "@/actions/tasks";
+import Link from "next/link";
+import { Flag, Loader2, Pencil, Plus, Trash2, UserPlus, X } from "lucide-react";
+import {
+  addCollaborator,
+  createMilestone,
+  createTask,
+  deleteMilestone,
+  deleteTask,
+  removeCollaborator,
+  updateMilestone,
+  updateTask,
+  updateTaskStatus,
+} from "@/actions/tasks";
 import type { FormState } from "@/actions/form-state";
 import type { MilestoneStatus, TaskStatus } from "@/generated/prisma/enums";
 import { MILESTONE_STATUS, TASK_STATUS, enumKeys } from "@/lib/labels";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field, Input, NativeSelect, Textarea } from "@/components/ui/primitives";
+import { Avatar, Field, Input, NativeSelect, Textarea } from "@/components/ui/primitives";
 import { cn, toDateInput } from "@/lib/utils";
 import { useFormSubmit } from "@/lib/use-form-submit";
 
 type Opt = { id: string; name: string };
-type TaskDefaults = {
+/** A project version a task can be linked to, with its milestones (Tasks page). */
+export type VersionOption = { id: string; label: string; milestones: Opt[] };
+export type TaskDefaults = {
   id: string;
   title: string;
   description: string | null;
+  versionId: string | null;
   assigneeId: string | null;
+  collaboratorIds: string[];
   milestoneId: string | null;
   status: TaskStatus;
   startDate: Date;
@@ -28,13 +43,17 @@ function TaskForm({
   action,
   people,
   milestones,
+  versionOptions,
   defaults,
   submitLabel,
   onDone,
 }: {
   action: (s: FormState, fd: FormData) => Promise<FormState>;
   people: Opt[];
-  milestones: Opt[];
+  /** Milestones of the fixed version (version task board) */
+  milestones?: Opt[];
+  /** Pick the project version (Tasks page). Omit on a version's own board. */
+  versionOptions?: VersionOption[];
   defaults?: TaskDefaults;
   submitLabel: string;
   onDone: () => void;
@@ -48,7 +67,13 @@ function TaskForm({
     today: toDateInput(new Date()),
     inTwoWeeks: toDateInput(new Date(Date.now() + 14 * 864e5)),
   }));
+  const [versionId, setVersionId] = useState(defaults?.versionId ?? "");
+  const [assigneeId, setAssigneeId] = useState(defaults?.assigneeId ?? "");
+  const [collaborators, setCollaborators] = useState<string[]>(defaults?.collaboratorIds ?? []);
   const onSubmit = useFormSubmit(formAction);
+
+  const milestoneOpts = versionOptions ? (versionOptions.find((v) => v.id === versionId)?.milestones ?? []) : (milestones ?? []);
+
   return (
     <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2">
       <Field label="Title" htmlFor="t-title" error={fe.title} className="sm:col-span-2">
@@ -57,8 +82,28 @@ function TaskForm({
       <Field label="Description" htmlFor="t-desc" className="sm:col-span-2">
         <Textarea id="t-desc" name="description" rows={3} defaultValue={defaults?.description ?? ""} />
       </Field>
-      <Field label="Assignee (person working on it)" htmlFor="t-assignee">
-        <NativeSelect id="t-assignee" name="assigneeId" defaultValue={defaults?.assigneeId ?? ""}>
+      {versionOptions ? (
+        <Field label="Project" htmlFor="t-version" className="sm:col-span-2" hint="Link the task to a project version, or keep it as a general team task.">
+          <NativeSelect id="t-version" name="versionId" value={versionId} onChange={(e) => setVersionId(e.target.value)}>
+            <option value="">General task (no project)</option>
+            {versionOptions.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      ) : null}
+      <Field label="Assignee (person responsible)" htmlFor="t-assignee">
+        <NativeSelect
+          id="t-assignee"
+          name="assigneeId"
+          value={assigneeId}
+          onChange={(e) => {
+            setAssigneeId(e.target.value);
+            setCollaborators((c) => c.filter((id) => id !== e.target.value));
+          }}
+        >
           <option value="">Unassigned</option>
           {people.map((p) => (
             <option key={p.id} value={p.id}>
@@ -68,15 +113,42 @@ function TaskForm({
         </NativeSelect>
       </Field>
       <Field label="Milestone" htmlFor="t-milestone">
-        <NativeSelect id="t-milestone" name="milestoneId" defaultValue={defaults?.milestoneId ?? ""}>
-          <option value="">No milestone</option>
-          {milestones.map((m) => (
+        <NativeSelect
+          id="t-milestone"
+          name="milestoneId"
+          key={versionId}
+          defaultValue={versionId === (defaults?.versionId ?? "") ? (defaults?.milestoneId ?? "") : ""}
+          disabled={milestoneOpts.length === 0}
+        >
+          <option value="">{milestoneOpts.length ? "No milestone" : "No milestones available"}</option>
+          {milestoneOpts.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
             </option>
           ))}
         </NativeSelect>
       </Field>
+      <fieldset className="sm:col-span-2">
+        <legend className="mb-1.5 text-sm font-medium">Collaborators</legend>
+        <p className="mb-2 text-xs text-muted-foreground">People helping on this task. They see it in My tasks and can update it.</p>
+        <div className="grid max-h-40 gap-1.5 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
+          {people
+            .filter((p) => p.id !== assigneeId)
+            .map((p) => (
+              <label key={p.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-muted">
+                <input
+                  type="checkbox"
+                  name="collaboratorIds"
+                  value={p.id}
+                  checked={collaborators.includes(p.id)}
+                  onChange={(e) => setCollaborators((c) => (e.target.checked ? [...c, p.id] : c.filter((id) => id !== p.id)))}
+                  className="size-4 accent-[var(--map-charcoal)]"
+                />
+                <span className="truncate">{p.name}</span>
+              </label>
+            ))}
+        </div>
+      </fieldset>
       <Field label="Start date" htmlFor="t-start" error={fe.startDate}>
         <Input id="t-start" type="date" name="startDate" defaultValue={defaults ? toDateInput(defaults.startDate) : today} required />
       </Field>
@@ -106,19 +178,25 @@ function TaskForm({
   );
 }
 
+/**
+ * New or edit task dialog. Pass `versionId` on a version's task board, or
+ * `versionOptions` on the Tasks page so people can pick a project (or none).
+ */
 export function TaskDialog({
-  versionId,
+  versionId = null,
+  versionOptions,
   people,
   milestones,
   task,
 }: {
-  versionId: string;
+  versionId?: string | null;
+  versionOptions?: VersionOption[];
   people: Opt[];
-  milestones: Opt[];
+  milestones?: Opt[];
   task?: TaskDefaults;
 }) {
   const [open, setOpen] = useState(false);
-  const action = task ? updateTask.bind(null, task.id) : createTask.bind(null, versionId);
+  const action = task ? updateTask.bind(null, task.id) : createTask.bind(null, versionOptions ? null : versionId);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -135,13 +213,18 @@ export function TaskDialog({
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>{task ? "Edit task" : "New task"}</DialogTitle>
-          <DialogDescription>Tasks belong to this version and show on the timeline.</DialogDescription>
+          <DialogDescription>
+            {versionOptions
+              ? "Assign it to someone, invite collaborators, and optionally link it to a project."
+              : "Tasks belong to this version and show on the timeline."}
+          </DialogDescription>
         </DialogHeader>
         {open ? (
           <TaskForm
             action={action}
             people={people}
             milestones={milestones}
+            versionOptions={versionOptions}
             defaults={task}
             submitLabel={task ? "Save task" : "Create task"}
             onDone={() => setOpen(false)}
@@ -149,6 +232,135 @@ export function TaskDialog({
         ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Collaborator avatars for a task, with an "Invite" dialog to add or remove
+ * people. `canEdit` controls who may change the list.
+ */
+export function TaskCollaborators({
+  taskId,
+  taskTitle,
+  assigneeId,
+  collaborators,
+  people,
+  canEdit,
+  viewerId,
+  canAddUsers,
+}: {
+  taskId: string;
+  taskTitle: string;
+  assigneeId: string | null;
+  collaborators: Opt[];
+  people: Opt[];
+  canEdit: boolean;
+  viewerId: string;
+  canAddUsers: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState("");
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const available = people.filter((p) => p.id !== assigneeId && !collaborators.some((c) => c.id === p.id));
+
+  function run(fn: () => Promise<FormState>) {
+    setError(null);
+    start(async () => {
+      const res = await fn();
+      if (res?.error) setError(res.error);
+      else setPick("");
+    });
+  }
+
+  return (
+    <div className="flex items-center gap-1.5">
+      {collaborators.length ? (
+        <div className="flex -space-x-1.5" title={collaborators.map((c) => c.name).join(", ")}>
+          {collaborators.slice(0, 4).map((c) => (
+            <Avatar key={c.id} name={c.name} className="size-6 text-[10px] ring-2 ring-card" />
+          ))}
+          {collaborators.length > 4 ? (
+            <span className="inline-flex size-6 items-center justify-center rounded-full bg-muted text-[10px] font-medium ring-2 ring-card">
+              +{collaborators.length - 4}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {canEdit || collaborators.some((c) => c.id === viewerId) ? (
+        <Dialog
+          open={open}
+          onOpenChange={(o) => {
+            setOpen(o);
+            setError(null);
+          }}
+        >
+          <DialogTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label={`Collaborators on ${taskTitle}`} title="Invite collaborators" className="text-muted-foreground">
+              <UserPlus />
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Collaborators</DialogTitle>
+              <DialogDescription>People working on “{taskTitle}” alongside the assignee.</DialogDescription>
+            </DialogHeader>
+            {canEdit ? (
+              <div className="flex gap-2">
+                <NativeSelect aria-label="Person to invite" value={pick} onChange={(e) => setPick(e.target.value)} className="flex-1">
+                  <option value="">{available.length ? "Choose a person…" : "Everyone is already on this task"}</option>
+                  {available.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+                <Button disabled={!pick || pending} onClick={() => run(() => addCollaborator(taskId, pick))}>
+                  {pending ? <Loader2 className="animate-spin" /> : <UserPlus />} Invite
+                </Button>
+              </div>
+            ) : null}
+            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+            <ul className="divide-y rounded-md border">
+              {collaborators.length === 0 ? <li className="px-3 py-2.5 text-sm text-muted-foreground">No collaborators yet.</li> : null}
+              {collaborators.map((c) => (
+                <li key={c.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                  <Avatar name={c.name} className="size-6 text-[10px]" />
+                  <span className="flex-1 truncate">
+                    {c.name}
+                    {c.id === viewerId ? <span className="text-muted-foreground"> (you)</span> : null}
+                  </span>
+                  {canEdit || c.id === viewerId ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={c.id === viewerId ? "Leave this task" : `Remove ${c.name}`}
+                      title={c.id === viewerId ? "Leave this task" : "Remove"}
+                      disabled={pending}
+                      onClick={() => run(() => removeCollaborator(taskId, c.id))}
+                      className="text-muted-foreground hover:text-destructive"
+                    >
+                      <X />
+                    </Button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {canAddUsers ? (
+              <p className="text-xs text-muted-foreground">
+                Someone new? Add them in{" "}
+                <Link href="/admin/users" className="underline decoration-map-gold underline-offset-2">
+                  Users &amp; roles
+                </Link>{" "}
+                first, then invite them here.
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">Someone new? Ask an admin to add them to the hub first.</p>
+            )}
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </div>
   );
 }
 

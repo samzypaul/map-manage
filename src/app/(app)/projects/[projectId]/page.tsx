@@ -13,6 +13,7 @@ import {
   ScrollText,
   UserRound,
   Link2,
+  FolderGit2,
 } from "lucide-react";
 import { requireViewer } from "@/lib/session";
 import { can } from "@/lib/permissions";
@@ -20,7 +21,7 @@ import { getProject } from "@/lib/queries";
 import { formatDate, safeUrl, timeAgo } from "@/lib/utils";
 import { Breadcrumbs, Notice } from "@/components/page-header";
 import { Markdown } from "@/components/markdown";
-import { ApprovalBadge, CategoryBadge, ProjectStatusBadge, CATEGORY_ICON } from "@/components/status-badges";
+import { ApprovalBadge, CategoryBadge, CategoryIcon, ProjectStatusBadge } from "@/components/status-badges";
 import { Avatar, Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, Progress } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -39,7 +40,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
   const latest = project.versions[0];
   const latestTool = safeUrl(latest?.externalUrl);
-  const Icon = CATEGORY_ICON[project.category];
+  const repoUrl = safeUrl(project.githubUrl);
   const isAdmin = can.manageProjects(viewer);
   const showTasks = can.viewTasks(viewer);
 
@@ -51,7 +52,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex items-start gap-4">
             <span className="hidden size-14 shrink-0 items-center justify-center rounded-xl bg-map-charcoal text-white sm:inline-flex">
-              <Icon className="size-7" />
+              <CategoryIcon icon={project.category.icon} className="size-7" />
             </span>
             <div>
               <h1 className="text-2xl font-semibold tracking-tight text-map-charcoal-deep md:text-3xl">{project.title}</h1>
@@ -64,6 +65,13 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
+            {repoUrl ? (
+              <Button asChild variant="outline">
+                <a href={repoUrl} target="_blank" rel="noopener noreferrer">
+                  <FolderGit2 /> Code
+                </a>
+              </Button>
+            ) : null}
             {latestTool ? (
               <Button asChild variant="gold">
                 <a href={latestTool} target="_blank" rel="noopener noreferrer">
@@ -244,6 +252,22 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
                 <dd>{project.versions.length}</dd>
                 <dt className="text-muted-foreground">Short link</dt>
                 <dd className="truncate font-mono text-xs leading-5">/projects/{project.slug}</dd>
+                <dt className="text-muted-foreground">Code</dt>
+                <dd className="min-w-0">
+                  {repoUrl ? (
+                    <a
+                      href={repoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block truncate text-xs leading-5 underline decoration-map-gold underline-offset-2 hover:decoration-map-charcoal"
+                      title={repoUrl}
+                    >
+                      {repoUrl.replace(/^https:\/\/(www\.)?/, "")}
+                    </a>
+                  ) : (
+                    <span className="text-muted-foreground">{isAdmin ? "Not set. Add it in Edit project." : "Not set"}</span>
+                  )}
+                </dd>
               </dl>
               {project.tags.length ? (
                 <div className="mt-4 flex flex-wrap gap-1.5 border-t pt-4">

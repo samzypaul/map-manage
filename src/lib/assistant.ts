@@ -4,9 +4,9 @@ import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { can, type Viewer } from "@/lib/permissions";
-import { APPROVAL, CATEGORY, TASK_STATUS } from "@/lib/labels";
+import { APPROVAL, CATEGORY_SELECT, TASK_STATUS, type CategoryInfo } from "@/lib/labels";
 import { formatDate } from "@/lib/utils";
-import type { ApprovalStatus, ProjectCategory, ProjectStatus, TaskStatus } from "@/generated/prisma/enums";
+import type { ApprovalStatus, ProjectStatus, TaskStatus } from "@/generated/prisma/enums";
 
 /* ── Public types (shared with the client panel) ───────────────────────── */
 
@@ -17,7 +17,7 @@ export type AssistantVersionResult = {
   projectTitle: string;
   versionNumber: string;
   versionTitle: string;
-  category: ProjectCategory;
+  category: CategoryInfo;
   approvalStatus: ApprovalStatus;
   externalUrl: string | null;
   isLatest: boolean;
@@ -31,8 +31,9 @@ export type AssistantTaskResult = {
   title: string;
   status: TaskStatus;
   dueDate: string;
-  projectTitle: string;
-  versionNumber: string;
+  /** Null for general tasks that aren't tied to a project version */
+  projectTitle: string | null;
+  versionNumber: string | null;
 };
 export type AssistantResult = AssistantVersionResult | AssistantTaskResult;
 export type AssistantResponse = {
@@ -53,6 +54,7 @@ type CatalogEntry = AssistantVersionResult & {
 async function loadCatalog(viewer: Viewer): Promise<CatalogEntry[]> {
   const projects = await db.project.findMany({
     include: {
+      category: { select: CATEGORY_SELECT },
       tags: true,
       versions: {
         orderBy: { createdAt: "desc" },
@@ -84,7 +86,7 @@ async function loadCatalog(viewer: Viewer): Promise<CatalogEntry[]> {
           title: p.title.toLowerCase(),
           tags: tags.join(" | ").toLowerCase(),
           version: `${v.versionNumber} ${v.title}`.toLowerCase(),
-          summary: `${p.summary} ${CATEGORY[p.category].label}`.toLowerCase(),
+          summary: `${p.summary} ${p.category.label} ${p.category.plural}`.toLowerCase(),
           body: `${p.description} ${v.releaseNotes ?? ""} ${v.abstractContent ?? ""}`.toLowerCase(),
         },
       });
@@ -106,7 +108,8 @@ const INTENT_WORDS =
 type Intent = {
   approval?: ApprovalStatus;
   mine: boolean;
-  category?: ProjectCategory;
+  /** Category slug */
+  category?: string;
   latest: boolean;
   live: boolean;
   tasks: boolean;
@@ -115,7 +118,17 @@ type Intent = {
   phrases: string[];
 };
 
-function parseIntent(raw: string): Intent {
+/** Extra words that point at the built in categories. */
+const CATEGORY_SYNONYMS: Record<string, RegExp> = {
+  dashboard: /\bdashboards?\b/,
+  "research-paper": /\b(papers?|manuscripts?|publications?|articles?)\b/,
+  abstract: /\babstracts?\b/,
+  "geospatial-tool": /\bgeospatial\b|\bmap(ping)? tools?\b|\bsurfaces?\b/,
+};
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function parseIntent(raw: string, categories: CategoryInfo[]): Intent {
   const q = raw.toLowerCase();
   const intent: Intent = {
     mine: /\b(my|me|i|mine)\b/.test(q),
@@ -131,10 +144,13 @@ function parseIntent(raw: string): Intent {
   else if (/\b(pending|await|awaiting|waiting|sign-?off|approval|approve|to review|need(s)? (my )?review|for review|review queue)\b/.test(q))
     intent.approval = "PENDING_REVIEW";
 
-  if (/\bdashboards?\b/.test(q)) intent.category = "DASHBOARD";
-  else if (/\b(papers?|manuscripts?|publications?|articles?)\b/.test(q)) intent.category = "RESEARCH_PAPER";
-  else if (/\babstracts?\b/.test(q)) intent.category = "ABSTRACT";
-  else if (/\bgeospatial\b|\bmap(ping)? tools?\b|\bsurfaces?\b/.test(q)) intent.category = "GEOSPATIAL_TOOL";
+  for (const c of categories) {
+    const names = new RegExp(`\\b(${escapeRe(c.label.toLowerCase())}|${escapeRe(c.plural.toLowerCase())})\\b`);
+    if (names.test(q) || CATEGORY_SYNONYMS[c.slug]?.test(q)) {
+      intent.category = c.slug;
+      break;
+    }
+  }
 
   // multi-word phrases worth matching as a unit (regions, species…)
   for (const m of q.matchAll(/\b(east|west|southern|northern|central|sub-saharan)\s+africa\b|\basia[- ]pacific\b|\ban\.?\s*stephensi\b|\bp\.?\s*(falciparum|vivax)\b/g)) {
@@ -171,7 +187,7 @@ function score(e: CatalogEntry, intent: Intent) {
 
 function keywordSearch(catalog: CatalogEntry[], intent: Intent, viewer: Viewer) {
   let pool = catalog;
-  if (intent.category) pool = pool.filter((e) => e.category === intent.category);
+  if (intent.category) pool = pool.filter((e) => e.category.slug === intent.category);
   if (intent.live) pool = pool.filter((e) => e.projectStatus === "LIVE");
   if (intent.approval) pool = pool.filter((e) => e.approvalStatus === intent.approval);
   if (intent.approval === "PENDING_REVIEW" && intent.mine && viewer.role !== "MEMBER") {
@@ -214,7 +230,7 @@ function keywordSearch(catalog: CatalogEntry[], intent: Intent, viewer: Viewer) 
 async function taskSearch(viewer: Viewer, intent: Intent): Promise<AssistantTaskResult[]> {
   const tasks = await db.task.findMany({
     where: {
-      assigneeId: viewer.id,
+      OR: [{ assigneeId: viewer.id }, { collaborators: { some: { userId: viewer.id } } }],
       status: { not: "DONE" },
       ...(intent.overdue ? { dueDate: { lt: new Date() } } : {}),
     },
@@ -225,12 +241,12 @@ async function taskSearch(viewer: Viewer, intent: Intent): Promise<AssistantTask
   return tasks.map((t) => ({
     kind: "task",
     id: t.id,
-    href: `/projects/${t.version.projectId}/versions/${t.versionId}?tab=tasks`,
+    href: t.version ? `/projects/${t.version.projectId}/versions/${t.version.id}?tab=tasks` : "/tasks",
     title: t.title,
     status: t.status,
     dueDate: t.dueDate.toISOString(),
-    projectTitle: t.version.project.title,
-    versionNumber: t.version.versionNumber,
+    projectTitle: t.version?.project.title ?? null,
+    versionNumber: t.version?.versionNumber ?? null,
   }));
 }
 
@@ -239,10 +255,11 @@ function strip(e: CatalogEntry): AssistantVersionResult {
   return { kind, id, href, projectTitle, versionNumber, versionTitle, category, approvalStatus, externalUrl, isLatest, assignedToYou, createdAt };
 }
 
-function describe(intent: Intent, n: number, viewer: Viewer, withTools: boolean) {
+function describe(intent: Intent, n: number, viewer: Viewer, withTools: boolean, categories: CategoryInfo[]) {
+  const cat = intent.category ? categories.find((c) => c.slug === intent.category) : undefined;
   if (n === 0) return "I couldn't find anything matching that. Try a project name, a tag (e.g. “vectors”, “East Africa”) or a type such as “dashboards”.";
-  const what = intent.category
-    ? (n === 1 ? CATEGORY[intent.category].label : CATEGORY[intent.category].plural).toLowerCase()
+  const what = cat
+    ? (n === 1 ? cat.label : cat.plural).toLowerCase()
     : n === 1
       ? "match"
       : "matches";
@@ -271,7 +288,7 @@ async function llmAnswer(query: string, catalog: CatalogEntry[], viewer: Viewer,
     [
       `id=${e.id}`,
       `project="${e.projectTitle}"`,
-      `type=${CATEGORY[e.category].label}`,
+      `type=${e.category.label}`,
       `project_status=${e.projectStatus}`,
       `version=${e.versionNumber} "${e.versionTitle}"`,
       `latest=${e.isLatest ? "yes" : "no"}`,
@@ -287,7 +304,7 @@ async function llmAnswer(query: string, catalog: CatalogEntry[], viewer: Viewer,
     model,
     instructions:
       "You are the MAP Assistant inside the Malaria Atlas Project's internal Project & Review Hub. " +
-      "Help staff and senior management find project versions (dashboards, geospatial tools, research papers, abstracts). " +
+      "Help staff and senior management find project versions (dashboards, geospatial tools, research papers, abstracts and other types). " +
       "Use ONLY the catalogue provided; never invent projects, versions or figures. " +
       "Prefer the latest version of a project unless the user asks otherwise. " +
       "'Waiting for my approval' means approval=Pending review AND assigned_to_user_for_review=yes (if none are assigned, list all pending). " +
@@ -305,7 +322,8 @@ async function llmAnswer(query: string, catalog: CatalogEntry[], viewer: Viewer,
 /* ── Entry point ───────────────────────────────────────────────────────── */
 
 export async function runAssistant(query: string, viewer: Viewer): Promise<AssistantResponse> {
-  const intent = parseIntent(query);
+  const categories = await db.category.findMany({ select: CATEGORY_SELECT });
+  const intent = parseIntent(query, categories);
 
   if (intent.tasks && can.viewTasks(viewer)) {
     const tasks = await taskSearch(viewer, intent);
@@ -330,7 +348,7 @@ export async function runAssistant(query: string, viewer: Viewer): Promise<Assis
   }
 
   return {
-    answer: describe(intent, shortlist.length, viewer, shortlist.some((e) => !!e.externalUrl)),
+    answer: describe(intent, shortlist.length, viewer, shortlist.some((e) => !!e.externalUrl), categories),
     results: shortlist.map(strip),
     mode: "search",
   };

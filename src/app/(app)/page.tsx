@@ -5,12 +5,12 @@ import { ArrowRight, ArrowUpRight, CheckCircle2, ClipboardCheck, FolderKanban, L
 import { db } from "@/lib/db";
 import { requireViewer } from "@/lib/session";
 import { can } from "@/lib/permissions";
-import { CATEGORY } from "@/lib/labels";
-import { ApprovalBadge, CategoryBadge, CATEGORY_ICON, CommentTypeBadge, TaskStatusBadge } from "@/components/status-badges";
+import { CATEGORY_SELECT } from "@/lib/labels";
+import { listCategories } from "@/lib/categories";
+import { ApprovalBadge, CategoryBadge, categoryIcon, CommentTypeBadge, TaskStatusBadge } from "@/components/status-badges";
 import { Avatar, Badge, Card, CardContent, CardHeader, CardTitle, EmptyState } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import { cn, formatDate, safeUrl, timeAgo } from "@/lib/utils";
-import type { ProjectCategory } from "@/generated/prisma/enums";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -19,12 +19,12 @@ export default async function OverviewPage() {
   const showTasks = can.viewTasks(viewer);
   const firstName = viewer.name.replace(/^(Prof\.|Dr\.)\s+/, "").split(" ")[0];
 
-  const [activeProjects, pendingAll, pendingMine, approved30, recentProjects, recentComments, myTasks, byCategory] = await Promise.all([
+  const [activeProjects, pendingAll, pendingMine, approved30, recentProjects, recentComments, myTasks, categories] = await Promise.all([
     db.project.count({ where: { status: { not: "ARCHIVED" } } }),
     db.projectVersion.findMany({
       where: { approvalStatus: "PENDING_REVIEW" },
       orderBy: { createdAt: "asc" },
-      include: { project: { select: { id: true, title: true, category: true } }, reviewers: { select: { userId: true } } },
+      include: { project: { select: { id: true, title: true, category: { select: CATEGORY_SELECT } } }, reviewers: { select: { userId: true } } },
     }),
     db.projectVersion.count({ where: { approvalStatus: "PENDING_REVIEW", reviewers: { some: { userId: viewer.id } } } }),
     db.projectVersion.count({ where: { approvalStatus: "APPROVED", decidedAt: { gte: subDays(new Date(), 30) } } }),
@@ -32,7 +32,7 @@ export default async function OverviewPage() {
       where: { status: { not: "ARCHIVED" } },
       orderBy: { updatedAt: "desc" },
       take: 5,
-      include: { versions: { orderBy: { createdAt: "desc" }, take: 1 } },
+      include: { category: { select: CATEGORY_SELECT }, versions: { orderBy: { createdAt: "desc" }, take: 1 } },
     }),
     db.reviewComment.findMany({
       orderBy: { createdAt: "desc" },
@@ -41,19 +41,18 @@ export default async function OverviewPage() {
     }),
     showTasks
       ? db.task.findMany({
-          where: { assigneeId: viewer.id, status: { not: "DONE" } },
+          where: { status: { not: "DONE" }, OR: [{ assigneeId: viewer.id }, { collaborators: { some: { userId: viewer.id } } }] },
           orderBy: { dueDate: "asc" },
           take: 5,
           include: { version: { select: { id: true, versionNumber: true, projectId: true, project: { select: { title: true } } } } },
         })
       : Promise.resolve([]),
-    db.project.groupBy({ by: ["category"], where: { status: { not: "ARCHIVED" } }, _count: { _all: true } }),
+    listCategories(),
   ]);
 
   const reviewQueue =
     viewer.role === "REVIEWER" ? pendingAll.filter((v) => v.reviewers.some((r) => r.userId === viewer.id)) : pendingAll;
   const queueTitle = viewer.role === "REVIEWER" ? "Awaiting your sign off" : "Versions pending review";
-  const catCount = Object.fromEntries(byCategory.map((g) => [g.category, g._count._all])) as Partial<Record<ProjectCategory, number>>;
 
   const kpis = [
     { label: "Active projects", value: activeProjects, icon: FolderKanban, href: "/projects" },
@@ -116,7 +115,7 @@ export default async function OverviewPage() {
               ) : (
                 <ul className="divide-y">
                   {reviewQueue.slice(0, 6).map((v) => {
-                    const Icon = CATEGORY_ICON[v.project.category];
+                    const Icon = categoryIcon(v.project.category.icon);
                     return (
                       <li key={v.id} className="flex items-center gap-3 py-3">
                         <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-map-stone-light">
@@ -200,13 +199,13 @@ export default async function OverviewPage() {
               <CardTitle>Browse by type</CardTitle>
             </CardHeader>
             <CardContent className="grid grid-cols-2 gap-2">
-              {(Object.keys(CATEGORY) as ProjectCategory[]).map((c) => {
-                const Icon = CATEGORY_ICON[c];
+              {categories.map((c) => {
+                const Icon = categoryIcon(c.icon);
                 return (
-                  <Link key={c} href={`/projects?category=${c}`} className="rounded-lg border p-3 transition-colors hover:border-map-gold hover:bg-map-gold-soft/40">
+                  <Link key={c.id} href={`/projects?category=${c.slug}`} className="rounded-lg border p-3 transition-colors hover:border-map-gold hover:bg-map-gold-soft/40">
                     <Icon className="size-5 text-map-charcoal" />
-                    <p className="mt-2 text-sm font-medium">{CATEGORY[c].plural}</p>
-                    <p className="text-xs text-muted-foreground">{catCount[c] ?? 0} active</p>
+                    <p className="mt-2 text-sm font-medium">{c.plural}</p>
+                    <p className="text-xs text-muted-foreground">{c.activeCount} active</p>
                   </Link>
                 );
               })}
@@ -225,18 +224,18 @@ export default async function OverviewPage() {
               </CardHeader>
               <CardContent className="pt-2">
                 {myTasks.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No open tasks assigned to you.</p>
+                  <p className="text-sm text-muted-foreground">No open tasks assigned to you or shared with you.</p>
                 ) : (
                   <ul className="space-y-3">
                     {myTasks.map((t) => (
                       <li key={t.id}>
-                        <Link href={`/projects/${t.version.projectId}/versions/${t.version.id}?tab=tasks`} className="group block">
+                        <Link href={t.version ? `/projects/${t.version.projectId}/versions/${t.version.id}?tab=tasks` : "/tasks"} className="group block">
                           <div className="flex items-start justify-between gap-2">
                             <p className="text-sm font-medium group-hover:underline">{t.title}</p>
                             <TaskStatusBadge status={t.status} />
                           </div>
                           <p className={cn("text-xs", t.dueDate < new Date() ? "font-medium text-red-700" : "text-muted-foreground")}>
-                            {t.version.project.title} {t.version.versionNumber} · due {formatDate(t.dueDate, "d MMM")}
+                            {t.version ? `${t.version.project.title} ${t.version.versionNumber}` : "General task"} · due {formatDate(t.dueDate, "d MMM")}
                           </p>
                         </Link>
                       </li>

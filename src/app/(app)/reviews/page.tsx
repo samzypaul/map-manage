@@ -3,6 +3,7 @@ import Link from "next/link";
 import { differenceInCalendarDays } from "date-fns";
 import { CheckCircle2 } from "lucide-react";
 import { db } from "@/lib/db";
+import { CATEGORY_SELECT } from "@/lib/labels";
 import { requireViewer } from "@/lib/session";
 import type { Prisma } from "@/generated/prisma/client";
 import { ApprovalBadge, CategoryBadge } from "@/components/status-badges";
@@ -32,7 +33,7 @@ export default async function ReviewsPage({ searchParams }: PageProps<"/reviews"
     orderBy: scope === "decided" ? { decidedAt: "desc" } : { createdAt: "asc" },
     take: 100,
     include: {
-      project: { select: { id: true, title: true, category: true } },
+      project: { select: { id: true, title: true, category: { select: CATEGORY_SELECT } } },
       reviewers: { include: { user: { select: { id: true, name: true } } } },
       decidedBy: { select: { name: true } },
       _count: { select: { comments: true } },

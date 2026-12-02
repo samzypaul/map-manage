@@ -5,27 +5,29 @@ import { requireViewer } from "@/lib/session";
 import { MapLogo, HubWordmark } from "@/components/layout/map-logo";
 import { SidebarNav, type NavData } from "@/components/layout/sidebar-nav";
 import { Topbar } from "@/components/layout/topbar";
-import type { ProjectCategory } from "@/generated/prisma/enums";
+import { listCategories } from "@/lib/categories";
+import { can } from "@/lib/permissions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const viewer = await requireViewer();
 
-  const [byCategory, pendingForMe, pendingAll, myOpenTasks] = await Promise.all([
-    db.project.groupBy({ by: ["category"], where: { status: { not: "ARCHIVED" } }, _count: { _all: true } }),
+  const [categories, pendingForMe, pendingAll, myOpenTasks] = await Promise.all([
+    listCategories(),
     db.projectVersion.count({
       where: { approvalStatus: "PENDING_REVIEW", reviewers: { some: { userId: viewer.id } } },
     }),
     db.projectVersion.count({ where: { approvalStatus: "PENDING_REVIEW" } }),
     viewer.role === "REVIEWER"
       ? Promise.resolve(0)
-      : db.task.count({ where: { assigneeId: viewer.id, status: { not: "DONE" } } }),
+      : db.task.count({
+          where: { status: { not: "DONE" }, OR: [{ assigneeId: viewer.id }, { collaborators: { some: { userId: viewer.id } } }] },
+        }),
   ]);
 
   const nav: NavData = {
     role: viewer.role,
-    categoryCounts: Object.fromEntries(byCategory.map((g) => [g.category, g._count._all])) as Partial<
-      Record<ProjectCategory, number>
-    >,
+    categories: categories.map((c) => ({ slug: c.slug, plural: c.plural, icon: c.icon, count: c.activeCount })),
+    canManageCategories: can.manageCategories(viewer),
     pendingForMe: viewer.role === "MEMBER" ? pendingAll : pendingForMe,
     myOpenTasks,
   };

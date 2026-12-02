@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireViewer } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { getProject, listPeople } from "@/lib/queries";
+import { listCategories } from "@/lib/categories";
 import { updateProject } from "@/actions/projects";
 import { Breadcrumbs } from "@/components/page-header";
 import { ProjectForm } from "@/components/projects/project-form";
@@ -14,7 +15,7 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
   if (!can.manageProjects(viewer)) notFound();
   const project = await getProject((await params).projectId);
   if (!project) notFound();
-  const people = await listPeople(["ADMIN", "MEMBER"]);
+  const [people, categories] = await Promise.all([listPeople(["ADMIN", "MEMBER"]), listCategories()]);
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -29,13 +30,16 @@ export default async function EditProjectPage({ params }: PageProps<"/projects/[
       <ProjectForm
         action={updateProject.bind(null, project.id)}
         people={people}
+        categories={categories}
+        canManageCategories={can.manageCategories(viewer)}
         submitLabel="Save changes"
         cancelHref={`/projects/${project.id}`}
         defaults={{
           title: project.title,
           summary: project.summary,
           description: project.description,
-          category: project.category,
+          categoryId: project.categoryId,
+          githubUrl: project.githubUrl ?? "",
           status: project.status,
           tags: project.tags.map((t) => t.name).join(", "),
           leads: project.leads.map((l) => ({ userId: l.userId, roleLabel: l.roleLabel })),
