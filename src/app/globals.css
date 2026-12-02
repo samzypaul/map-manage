@@ -1,0 +1,136 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Malaria Atlas Project (MAP) palette — sampled directly from the official
+ * MAP logo: charcoal wordmark, warm stone panel, gold (Africa) panel.
+ * Status colours are kept separate and high-contrast for approvals/milestones.
+ */
+:root {
+  --radius: 0.5rem;
+
+  /* Brand */
+  --map-charcoal: #383838;
+  --map-charcoal-deep: #262626;
+  --map-stone: #9e9c97;
+  --map-stone-light: #e9e8e4;
+  --map-gold: #ebbc40;
+  --map-gold-soft: #fbf1d3;
+  --map-gold-deep: #8a6a12;
+
+  /* Semantic tokens (shadcn/ui conventions) */
+  --background: #f7f6f3;
+  --foreground: #262626;
+  --card: #ffffff;
+  --card-foreground: #262626;
+  --popover: #ffffff;
+  --popover-foreground: #262626;
+  --primary: var(--map-charcoal);
+  --primary-foreground: #ffffff;
+  --secondary: #efeeea;
+  --secondary-foreground: var(--map-charcoal);
+  --muted: #f1f0ec;
+  --muted-foreground: #66655f;
+  --accent: var(--map-gold-soft);
+  --accent-foreground: var(--map-charcoal-deep);
+  --gold: var(--map-gold);
+  --gold-foreground: #262626;
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --border: #e4e2dc;
+  --input: #d9d7d0;
+  --ring: var(--map-gold);
+  --sidebar: #ffffff;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-gold: var(--gold);
+  --color-gold-foreground: var(--gold-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+
+  --color-map-charcoal: var(--map-charcoal);
+  --color-map-charcoal-deep: var(--map-charcoal-deep);
+  --color-map-stone: var(--map-stone);
+  --color-map-stone-light: var(--map-stone-light);
+  --color-map-gold: var(--map-gold);
+  --color-map-gold-soft: var(--map-gold-soft);
+  --color-map-gold-deep: var(--map-gold-deep);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "cv11", "ss01";
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+/* Markdown (abstracts, release notes, descriptions) */
+@layer components {
+  .prose-map {
+    @apply text-[15px] leading-7 text-foreground;
+  }
+  .prose-map p {
+    @apply my-3;
+  }
+  .prose-map strong {
+    @apply font-semibold text-map-charcoal-deep;
+  }
+  .prose-map ul {
+    @apply my-3 list-disc pl-5;
+  }
+  .prose-map ol {
+    @apply my-3 list-decimal pl-5;
+  }
+  .prose-map li {
+    @apply my-1;
+  }
+  .prose-map a {
+    @apply font-medium text-map-charcoal underline decoration-map-gold decoration-2 underline-offset-2;
+  }
+  .prose-map blockquote {
+    @apply my-3 rounded-md border-l-4 border-map-gold bg-map-gold-soft/60 px-3 py-2 text-sm text-muted-foreground;
+  }
+  .prose-map blockquote p {
+    @apply my-0;
+  }
+  .prose-map h1,
+  .prose-map h2,
+  .prose-map h3 {
+    @apply mt-5 mb-2 font-semibold text-map-charcoal-deep;
+  }
+}

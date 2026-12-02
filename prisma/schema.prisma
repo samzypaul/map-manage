@@ -1,0 +1,253 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  Malaria Atlas Project (MAP) — Internal Project & Review Hub
+//  Relational schema (PostgreSQL · Prisma ORM 7)
+// ─────────────────────────────────────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── Enums ────────────────────────────────────────────────────────────────────
+
+/// ADMIN     – account owner: full access, manages projects, versions, tasks, users
+/// MEMBER    – full-access researcher/developer: sees everything incl. task boards
+/// REVIEWER  – senior management: views, comments, approves / requests changes
+enum Role {
+  ADMIN
+  MEMBER
+  REVIEWER
+}
+
+enum ProjectCategory {
+  DASHBOARD
+  GEOSPATIAL_TOOL
+  RESEARCH_PAPER
+  ABSTRACT
+}
+
+enum ProjectStatus {
+  PLANNING
+  IN_DEVELOPMENT
+  IN_REVIEW
+  LIVE
+  ARCHIVED
+}
+
+enum ApprovalStatus {
+  PENDING_REVIEW
+  APPROVED
+  CHANGES_REQUESTED
+}
+
+enum CommentType {
+  COMMENT
+  RECOMMENDATION
+  APPROVAL
+  REVISION_REQUEST
+}
+
+/// Where a review comment was written: in the hub, or in the linked Google Doc
+enum CommentSource {
+  HUB
+  GOOGLE
+}
+
+enum MilestoneStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  AT_RISK
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+// ── People ───────────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  username     String   @unique
+  role         Role     @default(REVIEWER)
+  avatar       String?
+  jobTitle     String?
+  passwordHash String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  ownedProjects     Project[]         @relation("ProjectOwner")
+  leadOn            ProjectLead[]
+  versionsCreated   ProjectVersion[]  @relation("VersionCreator")
+  versionsDecided   ProjectVersion[]  @relation("VersionDecider")
+  comments          ReviewComment[]
+  assignedTasks     Task[]            @relation("TaskAssignee")
+  createdTasks      Task[]            @relation("TaskCreator")
+  reviewAssignments VersionReviewer[]
+}
+
+// ── Projects & versions ──────────────────────────────────────────────────────
+
+model Project {
+  id          String          @id @default(cuid())
+  title       String
+  slug        String          @unique
+  summary     String
+  description String          @db.Text
+  category    ProjectCategory
+  status      ProjectStatus   @default(IN_DEVELOPMENT)
+  ownerId     String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  owner    User             @relation("ProjectOwner", fields: [ownerId], references: [id])
+  leads    ProjectLead[]
+  tags     Tag[]
+  versions ProjectVersion[]
+
+  @@index([category])
+  @@index([status])
+  @@index([updatedAt])
+}
+
+/// Lead researchers / developers credited on a project
+model ProjectLead {
+  projectId String
+  userId    String
+  roleLabel String  @default("Lead")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+}
+
+model Tag {
+  id       String    @id @default(cuid())
+  name     String    @unique
+  projects Project[]
+}
+
+model ProjectVersion {
+  id              String         @id @default(cuid())
+  projectId       String
+  versionNumber   String // e.g. "v1.2"
+  title           String // e.g. "Beta Dashboard"
+  releaseNotes    String?        @db.Text
+  externalUrl     String? // live web tool / dashboard
+  abstractContent String?        @db.Text // markdown
+  documentUrl     String? // PDF or document attachment
+  approvalStatus  ApprovalStatus @default(PENDING_REVIEW)
+  googleSyncedAt  DateTime? // last pull of comments from the linked Google Doc
+  googleSyncError String? // last Google sync problem, shown to users
+  decidedById     String?
+  decidedAt       DateTime?
+  createdById     String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  project    Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  decidedBy  User?             @relation("VersionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  createdBy  User?             @relation("VersionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  comments   ReviewComment[]
+  milestones Milestone[]
+  tasks      Task[]
+  reviewers  VersionReviewer[]
+
+  @@unique([projectId, versionNumber])
+  @@index([approvalStatus])
+  @@index([projectId, createdAt])
+}
+
+/// Senior managers asked to sign off a specific version
+model VersionReviewer {
+  versionId  String
+  userId     String
+  assignedAt DateTime @default(now())
+
+  version ProjectVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([versionId, userId])
+}
+
+// ── Review & governance ──────────────────────────────────────────────────────
+
+/// Threaded feedback. APPROVAL / REVISION_REQUEST entries double as the
+/// sign off audit log (who decided, what, when).
+///
+/// Comments are mirrored with the version's Google Doc (when linked):
+/// googleCommentId is the Drive comment id of a top level comment,
+/// googleReplyId the Drive reply id of a reply. Comments pulled from Google
+/// whose author has no hub account keep their Google name in externalAuthorName.
+model ReviewComment {
+  id                 String        @id @default(cuid())
+  versionId          String
+  authorId           String?
+  externalAuthorName String?
+  source             CommentSource @default(HUB)
+  googleCommentId    String?
+  googleReplyId      String?
+  parentId           String?
+  content            String        @db.Text
+  recommendationType CommentType   @default(COMMENT)
+  createdAt          DateTime      @default(now())
+
+  version ProjectVersion  @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  author  User?           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent  ReviewComment?  @relation("CommentThread", fields: [parentId], references: [id], onDelete: Cascade)
+  replies ReviewComment[] @relation("CommentThread")
+
+  @@index([versionId, createdAt])
+  @@index([versionId, googleCommentId])
+}
+
+// ── Delivery: milestones & tasks ─────────────────────────────────────────────
+
+model Milestone {
+  id          String          @id @default(cuid())
+  versionId   String
+  title       String
+  description String?
+  targetDate  DateTime
+  status      MilestoneStatus @default(PLANNED)
+  createdAt   DateTime        @default(now())
+
+  version ProjectVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  tasks   Task[]
+
+  @@index([versionId, targetDate])
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  versionId   String
+  milestoneId String?
+  title       String
+  description String?    @db.Text
+  assigneeId  String?
+  creatorId   String
+  status      TaskStatus @default(TODO)
+  startDate   DateTime
+  dueDate     DateTime
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  version   ProjectVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  milestone Milestone?     @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  assignee  User?          @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  creator   User           @relation("TaskCreator", fields: [creatorId], references: [id])
+
+  @@index([versionId])
+  @@index([assigneeId, status])
+}
