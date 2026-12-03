@@ -2,10 +2,11 @@
 
 import { useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LayoutGrid, List, Loader2, Search, X } from "lucide-react";
+import { LayoutGrid, List, Loader2, X } from "lucide-react";
 import { APPROVAL, PROJECT_STATUS, enumKeys } from "@/lib/labels";
 import { Button } from "@/components/ui/button";
-import { Input, NativeSelect } from "@/components/ui/primitives";
+import { NativeSelect } from "@/components/ui/primitives";
+import { SearchSuggest } from "@/components/search/search-suggest";
 import { cn } from "@/lib/utils";
 
 export function ProjectFilters({ tags, categories }: { tags: string[]; categories: { slug: string; plural: string }[] }) {
@@ -22,29 +23,25 @@ export function ProjectFilters({ tags, categories }: { tags: string[]; categorie
     startTransition(() => router.replace(`${pathname}?${next.toString()}`, { scroll: false }));
   }
 
-  const active = ["q", "category", "status", "tag", "review"].some((k) => sp.get(k));
+  const active = ["q", "owner", "category", "status", "tag", "review"].some((k) => sp.get(k));
 
   return (
     <div className="rounded-xl border bg-card p-3">
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-        <form
-          className="relative flex-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            set("q", new FormData(e.currentTarget).get("q")?.toString().trim() || null);
-          }}
-        >
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            key={sp.get("q") ?? ""}
-            name="q"
-            defaultValue={sp.get("q") ?? ""}
-            placeholder="Filter by title, tag, person…"
-            aria-label="Filter projects"
-            className="pl-9"
-          />
-        </form>
+        <SearchSuggest
+          key={sp.get("q") ?? ""}
+          defaultValue={sp.get("q") ?? ""}
+          placeholder="Filter by title, tag, person…"
+          ariaLabel="Filter projects"
+          className="flex-1"
+          inputClassName="h-9 rounded-md border border-input bg-card py-1 text-sm shadow-xs placeholder:text-muted-foreground/80 focus-visible:border-map-gold focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-map-gold/40"
+          onSearch={(q) => set("q", q || null)}
+        />
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          <NativeSelect aria-label="Whose projects" value={sp.get("owner") ?? ""} onChange={(e) => set("owner", e.target.value || null)} className="sm:w-40">
+            <option value="">Everyone’s projects</option>
+            <option value="mine">My projects</option>
+          </NativeSelect>
           <NativeSelect aria-label="Category" value={sp.get("category") ?? ""} onChange={(e) => set("category", e.target.value || null)} className="sm:w-44">
             <option value="">All types</option>
             {categories.map((c) => (

@@ -3,7 +3,8 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { LogOut, Menu, Search, UserRound } from "lucide-react";
+import { LogOut, Menu, UserRound } from "lucide-react";
+import { SearchSuggest } from "@/components/search/search-suggest";
 import { logout } from "@/actions/auth";
 import type { Viewer } from "@/lib/permissions";
 import { ROLE } from "@/lib/labels";
@@ -26,28 +27,16 @@ function GlobalSearch() {
   const router = useRouter();
   const sp = useSearchParams();
   return (
-    <form
-      role="search"
-      className="relative w-full max-w-xl"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const q = new FormData(e.currentTarget).get("q")?.toString().trim() ?? "";
-        router.push(q ? `/projects?q=${encodeURIComponent(q)}` : "/projects");
-      }}
-    >
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-      <label htmlFor="global-search" className="sr-only">
-        Search projects
-      </label>
-      <input
-        id="global-search"
-        name="q"
-        key={sp.get("q") ?? ""}
-        defaultValue={sp.get("q") ?? ""}
-        placeholder="Search projects, tools, papers, tags…"
-        className="h-10 w-full rounded-lg border border-input bg-muted/60 pr-3 pl-9 text-sm placeholder:text-muted-foreground focus-visible:border-map-gold focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-map-gold/40"
-      />
-    </form>
+    <SearchSuggest
+      id="global-search"
+      key={sp.get("q") ?? ""}
+      defaultValue={sp.get("q") ?? ""}
+      ariaLabel="Search projects"
+      placeholder="Search projects, tools, papers, tags…"
+      className="w-full max-w-xl"
+      inputClassName="h-10 rounded-lg border border-input bg-muted/60 text-sm placeholder:text-muted-foreground focus-visible:border-map-gold focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-map-gold/40"
+      onSearch={(q) => router.push(q ? `/projects?q=${encodeURIComponent(q)}` : "/projects")}
+    />
   );
 }
 

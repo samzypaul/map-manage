@@ -18,12 +18,13 @@ export default async function ProjectsPage({ searchParams }: PageProps<"/project
   const sp = await searchParams;
   const filters = parseDirectoryFilters(sp);
   const [rows, tags, categories] = await Promise.all([
-    listProjects(filters),
+    listProjects(filters, viewer.id),
     db.tag.findMany({ orderBy: { name: "asc" }, select: { name: true } }),
     listCategories(),
   ]);
   const view = sp.view === "list" ? "list" : "grid";
-  const heading = (filters.category && categories.find((c) => c.slug === filters.category)?.plural) || "All projects";
+  const categoryName = filters.category && categories.find((c) => c.slug === filters.category)?.plural;
+  const heading = filters.mine ? `My ${categoryName ? categoryName.toLowerCase() : "projects"}` : categoryName || "All projects";
 
   return (
     <div className="space-y-6">

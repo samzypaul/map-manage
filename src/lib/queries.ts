@@ -12,6 +12,8 @@ export type DirectoryFilters = {
   tag?: string;
   review?: ApprovalStatus;
   sort?: "updated" | "title";
+  /** Only projects the signed-in user owns or leads. */
+  mine?: boolean;
 };
 
 export function parseDirectoryFilters(sp: Record<string, string | string[] | undefined>): DirectoryFilters {
@@ -26,10 +28,11 @@ export function parseDirectoryFilters(sp: Record<string, string | string[] | und
     tag: one("tag") || undefined,
     review: review && review in APPROVAL ? (review as ApprovalStatus) : undefined,
     sort: one("sort") === "title" ? "title" : "updated",
+    mine: one("owner") === "mine" || undefined,
   };
 }
 
-export async function listProjects(f: DirectoryFilters) {
+export async function listProjects(f: DirectoryFilters, viewerId?: string) {
   const where: Prisma.ProjectWhereInput = { AND: [] };
   const and = where.AND as Prisma.ProjectWhereInput[];
   if (f.q) {
@@ -47,6 +50,7 @@ export async function listProjects(f: DirectoryFilters) {
       });
     }
   }
+  if (f.mine && viewerId) and.push({ OR: [{ ownerId: viewerId }, { leads: { some: { userId: viewerId } } }] });
   if (f.category) and.push({ category: { slug: f.category } });
   if (f.status && f.status !== "ALL") and.push({ status: f.status });
   else if (!f.status && !f.q) and.push({ status: { not: "ARCHIVED" } });
