@@ -7,6 +7,8 @@ import type { FormState } from "@/actions/form-state";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, Input } from "@/components/ui/primitives";
+import { PasswordInput } from "@/components/ui/password-input";
+import { PASSWORD_HINT, PASSWORD_MIN } from "@/lib/password";
 import { useFormSubmit } from "@/lib/use-form-submit";
 
 export type EditableUser = {
@@ -69,10 +71,10 @@ export function ProfileForm({
           label="New password"
           htmlFor={`${p}newPassword`}
           error={fe.newPassword}
-          hint="Leave blank to keep the current password. Share a new one with the person securely."
+          hint={`Leave blank to keep the current password. ${PASSWORD_HINT}`}
           className="md:col-span-2"
         >
-          <Input id={`${p}newPassword`} name="newPassword" type="text" minLength={10} autoComplete="new-password" />
+          <PasswordInput id={`${p}newPassword`} name="newPassword" minLength={PASSWORD_MIN} autoComplete="new-password" />
         </Field>
       ) : null}
       <div className="flex flex-wrap items-center gap-3 md:col-span-2">
@@ -99,13 +101,13 @@ export function ChangePasswordForm() {
   return (
     <form ref={formRef} onSubmit={onSubmit} className="grid gap-4 md:grid-cols-3">
       <Field label="Current password" htmlFor="currentPassword" error={fe.currentPassword}>
-        <Input id="currentPassword" name="currentPassword" type="password" autoComplete="current-password" required />
+        <PasswordInput id="currentPassword" name="currentPassword" autoComplete="current-password" required />
       </Field>
-      <Field label="New password" htmlFor="newPassword" error={fe.newPassword} hint="At least 10 characters.">
-        <Input id="newPassword" name="newPassword" type="password" autoComplete="new-password" minLength={10} required />
+      <Field label="New password" htmlFor="newPassword" error={fe.newPassword} hint={PASSWORD_HINT}>
+        <PasswordInput id="newPassword" name="newPassword" autoComplete="new-password" minLength={PASSWORD_MIN} required />
       </Field>
       <Field label="Confirm new password" htmlFor="confirmPassword" error={fe.confirmPassword}>
-        <Input id="confirmPassword" name="confirmPassword" type="password" autoComplete="new-password" required />
+        <PasswordInput id="confirmPassword" name="confirmPassword" autoComplete="new-password" required />
       </Field>
       <div className="flex flex-wrap items-center gap-3 md:col-span-3">
         <Button type="submit" disabled={pending}>

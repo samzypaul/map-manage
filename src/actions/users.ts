@@ -7,9 +7,8 @@ import { db } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import { assertViewer, ForbiddenError } from "@/lib/session";
 import { Role } from "@/generated/prisma/enums";
+import { passwordProblem, strongPassword } from "@/lib/password";
 import { str, zodErrors, type FormState } from "./form-state";
-
-const PASSWORD_MIN = 10;
 
 const profileSchema = z.object({
   name: z.string().min(2, "Name is required.").max(120),
@@ -24,7 +23,7 @@ const profileSchema = z.object({
 
 const createSchema = profileSchema.extend({
   role: z.enum(Role),
-  password: z.string().min(PASSWORD_MIN, `Temporary password must be at least ${PASSWORD_MIN} characters.`),
+  password: strongPassword,
 });
 
 /** Returns field errors if the email or username belongs to someone else. */
@@ -148,8 +147,8 @@ export async function updateUserProfile(userId: string, _prev: FormState, fd: Fo
   const d = parsed.data;
 
   const newPassword = isAdmin ? str(fd, "newPassword") : "";
-  if (newPassword && newPassword.length < PASSWORD_MIN)
-    return { error: "Please fix the highlighted fields.", fieldErrors: { newPassword: `Use at least ${PASSWORD_MIN} characters.` } };
+  const pwProblem = newPassword ? passwordProblem(newPassword) : null;
+  if (pwProblem) return { error: "Please fix the highlighted fields.", fieldErrors: { newPassword: pwProblem } };
 
   if (!(await db.user.findUnique({ where: { id: userId }, select: { id: true } }))) return { error: "User not found." };
   const taken = await uniquenessErrors(d, userId);
@@ -172,7 +171,7 @@ export async function updateUserProfile(userId: string, _prev: FormState, fd: Fo
 const passwordSchema = z
   .object({
     currentPassword: z.string().min(1, "Enter your current password."),
-    newPassword: z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`),
+    newPassword: strongPassword,
     confirmPassword: z.string(),
   })
   .refine((p) => p.newPassword === p.confirmPassword, { message: "The passwords don’t match.", path: ["confirmPassword"] })

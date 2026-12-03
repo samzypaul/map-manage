@@ -9,6 +9,8 @@ import { ROLE, enumKeys } from "@/lib/labels";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, Input, NativeSelect } from "@/components/ui/primitives";
+import { PasswordInput } from "@/components/ui/password-input";
+import { PASSWORD_HINT, PASSWORD_MIN } from "@/lib/password";
 import { useFormSubmit } from "@/lib/use-form-submit";
 
 export function RoleSelect({ userId, role }: { userId: string; role: Role }) {
@@ -192,8 +194,8 @@ export function AddUserForm() {
           ))}
         </NativeSelect>
       </Field>
-      <Field label="Temporary password" htmlFor="u-pw" error={fe.password}>
-        <Input id="u-pw" name="password" type="text" minLength={10} required autoComplete="off" />
+      <Field label="Temporary password" htmlFor="u-pw" error={fe.password} hint={PASSWORD_HINT}>
+        <PasswordInput id="u-pw" name="password" minLength={PASSWORD_MIN} required autoComplete="new-password" />
       </Field>
       <div className="flex items-center gap-3 md:col-span-2 xl:col-span-3">
         <Button type="submit" disabled={pending}>
